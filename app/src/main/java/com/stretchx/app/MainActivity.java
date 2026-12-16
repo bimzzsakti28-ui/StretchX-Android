@@ -1,7 +1,7 @@
-
 package com.stretchx.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.os.Parcel;
@@ -13,6 +13,9 @@ import android.content.pm.PackageManager;
 import android.content.SharedPreferences;
 import android.widget.Button;
 import android.widget.TextView;
+
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import rikka.shizuku.Shizuku;
 
@@ -28,6 +31,7 @@ public class MainActivity extends Activity {
 
     private static final int TRANSACTION_INFO = 1;
     private static final int TRANSACTION_BACKUP = 2;
+    private static final int TRANSACTION_RESTORE = 3;
 
     private final Handler handler =
             new Handler(Looper.getMainLooper());
@@ -95,14 +99,11 @@ public class MainActivity extends Activity {
             }
         });
 
-        btnAuto.setOnClickListener(v ->
-                saveDisplayBackup());
+        btnAuto.setOnClickListener(v -> saveDisplayBackup());
 
-        btnAlways.setOnClickListener(v ->
-                showBackupStatus());
+        btnAlways.setOnClickListener(v -> showBackupStatus());
 
-        btnRestore.setOnClickListener(v ->
-                showBackupStatus());
+        btnRestore.setOnClickListener(v -> confirmRestore());
     }
 
     private void connectDisplayService() {
@@ -168,6 +169,48 @@ public class MainActivity extends Activity {
         }
     }
 
+    private String requestRestore(
+            boolean sizeOverride,
+            int width,
+            int height,
+            boolean densityOverride,
+            int density
+    ) throws Exception {
+
+        IBinder binder = displayBinder;
+
+        if (binder == null || !binder.isBinderAlive()) {
+            throw new Exception("Display Service belum terhubung");
+        }
+
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+
+        try {
+            data.writeInterfaceToken(DESCRIPTOR);
+            data.writeInt(sizeOverride ? 1 : 0);
+            data.writeInt(width);
+            data.writeInt(height);
+            data.writeInt(densityOverride ? 1 : 0);
+            data.writeInt(density);
+
+            boolean sent = binder.transact(
+                    TRANSACTION_RESTORE, data, reply, 0
+            );
+
+            if (!sent) {
+                throw new Exception("Transaksi Restore gagal");
+            }
+
+            reply.readException();
+            return reply.readString();
+
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
     private void checkDisplayInfo() {
         txtStatus.setText("Memeriksa informasi layar...");
 
@@ -175,8 +218,8 @@ public class MainActivity extends Activity {
             String result;
 
             try {
-                result = requestService(TRANSACTION_INFO);
-                result = "INFORMASI LAYAR\n\n" + result;
+                result = "INFORMASI LAYAR\n\n"
+                        + requestService(TRANSACTION_INFO);
             } catch (Exception e) {
                 result = "Error: " + e.getMessage();
             }
@@ -214,11 +257,9 @@ public class MainActivity extends Activity {
                     throw new Exception("Data backup kosong");
                 }
 
-                boolean saved = preferences.edit()
+                if (!preferences.edit()
                         .putString("display_backup", result)
-                        .commit();
-
-                if (!saved) {
+                        .commit()) {
                     throw new Exception("Gagal menyimpan backup");
                 }
 
@@ -241,12 +282,109 @@ public class MainActivity extends Activity {
             );
 
             txtStatus.setText(
-                    "BACKUP TERSIMPAN\n\n" + backup +
-                    "\n\nRestore belum diaktifkan."
+                    "BACKUP TERSIMPAN\n\n" + backup
             );
         } else {
             txtStatus.setText("Belum ada backup layar.");
         }
+    }
+
+    private void confirmRestore() {
+        if (!preferences.contains("display_backup")) {
+            txtStatus.setText("Belum ada backup untuk dipulihkan.");
+            return;
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("Konfirmasi Restore")
+                .setMessage(
+                        "StretchX akan mengembalikan konfigurasi "
+                        + "layar berdasarkan backup tersimpan. "
+                        + "Lanjutkan?"
+                )
+                .setNegativeButton("Batal", (dialog, which) -> dialog.dismiss())
+                .setPositiveButton("Restore", (dialog, which) ->
+                        executeRestore())
+                .show();
+    }
+
+    private void executeRestore() {
+        if (displayBinder == null || !displayBinder.isBinderAlive()) {
+            txtStatus.setText("Hubungkan Shizuku terlebih dahulu.");
+            return;
+        }
+
+        String backup = preferences.getString("display_backup", "");
+
+        Matcher physicalSize = Pattern.compile(
+                "Physical size:\\s*(\\d+)x(\\d+)"
+        ).matcher(backup);
+
+        Matcher physicalDensity = Pattern.compile(
+                "Physical density:\\s*(\\d+)"
+        ).matcher(backup);
+
+        Matcher overrideSize = Pattern.compile(
+                "Override size:\\s*(\\d+)x(\\d+)"
+        ).matcher(backup);
+
+        Matcher overrideDensity = Pattern.compile(
+                "Override density:\\s*(\\d+)"
+        ).matcher(backup);
+
+        if (!physicalSize.find() || !physicalDensity.find()) {
+            txtStatus.setText(
+                    "Backup tidak valid. Restore dibatalkan."
+            );
+            return;
+        }
+
+        boolean hasSizeOverride = overrideSize.find();
+        boolean hasDensityOverride = overrideDensity.find();
+
+        int width = 0;
+        int height = 0;
+        int density = 0;
+
+        try {
+            if (hasSizeOverride) {
+                width = Integer.parseInt(overrideSize.group(1));
+                height = Integer.parseInt(overrideSize.group(2));
+            }
+
+            if (hasDensityOverride) {
+                density = Integer.parseInt(overrideDensity.group(1));
+            }
+        } catch (Exception e) {
+            txtStatus.setText("Data backup tidak bisa dibaca.");
+            return;
+        }
+
+        final int restoreWidth = width;
+        final int restoreHeight = height;
+        final int restoreDensity = density;
+
+        txtStatus.setText("Memulihkan konfigurasi layar...");
+
+        new Thread(() -> {
+            String result;
+
+            try {
+                result = requestRestore(
+                        hasSizeOverride,
+                        restoreWidth,
+                        restoreHeight,
+                        hasDensityOverride,
+                        restoreDensity
+                );
+            } catch (Exception e) {
+                result = "Restore gagal: " + e.getMessage();
+            }
+
+            String finalResult = result;
+            handler.post(() -> txtStatus.setText(finalResult));
+
+        }).start();
     }
 
     @Override

@@ -36,7 +36,9 @@ public class DisplayService extends Binder {
         reader.close();
 
         if (exitCode != 0) {
-            throw new RuntimeException("Gagal menjalankan perintah");
+            throw new RuntimeException(
+                    "Perintah gagal: " + command
+            );
         }
 
         return output.toString().trim();
@@ -51,6 +53,39 @@ public class DisplayService extends Binder {
                 + "\n\nDENSITY:\n" + density;
     }
 
+    private String restoreDisplay(
+            boolean sizeOverride,
+            int width,
+            int height,
+            boolean densityOverride,
+            int density
+    ) throws Exception {
+
+        if (sizeOverride) {
+            if (width < 200 || width > 10000
+                    || height < 200 || height > 10000) {
+                throw new Exception("Ukuran backup tidak valid");
+            }
+
+            runCommand("wm size " + width + "x" + height);
+        } else {
+            runCommand("wm size reset");
+        }
+
+        if (densityOverride) {
+            if (density < 50 || density > 1000) {
+                throw new Exception("DPI backup tidak valid");
+            }
+
+            runCommand("wm density " + density);
+        } else {
+            runCommand("wm density reset");
+        }
+
+        return "RESTORE SELESAI\n\n"
+                + getDisplayBackup();
+    }
+
     @Override
     protected boolean onTransact(
             int code,
@@ -59,11 +94,30 @@ public class DisplayService extends Binder {
             int flags
     ) throws RemoteException {
 
-        if (code == 1 || code == 2) {
+        if (code >= 1 && code <= 3) {
             data.enforceInterface(DESCRIPTOR);
 
             try {
-                String result = getDisplayBackup();
+                String result;
+
+                if (code == 3) {
+                    boolean sizeOverride = data.readInt() != 0;
+                    int width = data.readInt();
+                    int height = data.readInt();
+
+                    boolean densityOverride = data.readInt() != 0;
+                    int density = data.readInt();
+
+                    result = restoreDisplay(
+                            sizeOverride,
+                            width,
+                            height,
+                            densityOverride,
+                            density
+                    );
+                } else {
+                    result = getDisplayBackup();
+                }
 
                 reply.writeNoException();
                 reply.writeString(result);
