@@ -10,6 +10,7 @@ import android.os.Looper;
 import android.content.ComponentName;
 import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
+import android.content.SharedPreferences;
 import android.widget.Button;
 import android.widget.TextView;
 
@@ -19,15 +20,19 @@ public class MainActivity extends Activity {
 
     private TextView txtStatus;
     private IBinder displayBinder;
-
     private boolean serviceBound = false;
 
     private static final int REQUEST_CODE = 1001;
     private static final String DESCRIPTOR =
             "com.stretchx.app.IDisplayService";
 
+    private static final int TRANSACTION_INFO = 1;
+    private static final int TRANSACTION_BACKUP = 2;
+
     private final Handler handler =
             new Handler(Looper.getMainLooper());
+
+    private SharedPreferences preferences;
 
     private final Shizuku.OnRequestPermissionResultListener permissionListener =
             (requestCode, grantResult) -> {
@@ -46,6 +51,7 @@ public class MainActivity extends Activity {
         public void onServiceConnected(
                 ComponentName name, IBinder service) {
             displayBinder = service;
+            serviceBound = true;
             checkDisplayInfo();
         }
 
@@ -61,6 +67,10 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.main);
+
+        preferences = getSharedPreferences(
+                "StretchXBackup", MODE_PRIVATE
+        );
 
         txtStatus = findViewById(R.id.txtStatus);
 
@@ -86,18 +96,23 @@ public class MainActivity extends Activity {
         });
 
         btnAuto.setOnClickListener(v ->
-                txtStatus.setText("Auto Stretch: Belum dikonfigurasi"));
+                saveDisplayBackup());
 
         btnAlways.setOnClickListener(v ->
-                txtStatus.setText("Always Stretch: Belum dikonfigurasi"));
+                showBackupStatus());
 
         btnRestore.setOnClickListener(v ->
-                txtStatus.setText("Status: Belum ada perubahan layar"));
+                showBackupStatus());
     }
 
     private void connectDisplayService() {
-        if (serviceBound) {
+        if (serviceBound && displayBinder != null) {
             checkDisplayInfo();
+            return;
+        }
+
+        if (!Shizuku.pingBinder()) {
+            txtStatus.setText("Shizuku belum aktif");
             return;
         }
 
@@ -115,11 +130,41 @@ public class MainActivity extends Activity {
                         .tag("StretchXDisplay");
 
         try {
-            serviceBound = true;
             Shizuku.bindUserService(args, serviceConnection);
         } catch (Exception e) {
-            serviceBound = false;
-            txtStatus.setText("Gagal menghubungkan: " + e.getMessage());
+            txtStatus.setText(
+                    "Gagal menghubungkan: " + e.getMessage()
+            );
+        }
+    }
+
+    private String requestService(int transaction) throws Exception {
+        IBinder binder = displayBinder;
+
+        if (binder == null || !binder.isBinderAlive()) {
+            throw new Exception("Display Service belum terhubung");
+        }
+
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+
+        try {
+            data.writeInterfaceToken(DESCRIPTOR);
+
+            boolean sent = binder.transact(
+                    transaction, data, reply, 0
+            );
+
+            if (!sent) {
+                throw new Exception("Transaksi Binder gagal");
+            }
+
+            reply.readException();
+            return reply.readString();
+
+        } finally {
+            data.recycle();
+            reply.recycle();
         }
     }
 
@@ -129,32 +174,11 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             String result;
 
-            Parcel data = Parcel.obtain();
-            Parcel reply = Parcel.obtain();
-
             try {
-                IBinder binder = displayBinder;
-
-                if (binder == null) {
-                    throw new Exception("Binder belum tersedia");
-                }
-
-                data.writeInterfaceToken(DESCRIPTOR);
-
-                boolean sent = binder.transact(1, data, reply, 0);
-
-                if (!sent) {
-                    throw new Exception("Transaksi Binder gagal");
-                }
-
-                reply.readException();
-                result = "Informasi layar:\n" + reply.readString();
-
+                result = requestService(TRANSACTION_INFO);
+                result = "INFORMASI LAYAR\n\n" + result;
             } catch (Exception e) {
                 result = "Error: " + e.getMessage();
-            } finally {
-                data.recycle();
-                reply.recycle();
             }
 
             String finalResult = result;
@@ -163,9 +187,73 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    private void saveDisplayBackup() {
+        if (preferences.contains("display_backup")) {
+            txtStatus.setText(
+                    "Backup sudah ada. Tidak ditimpa."
+            );
+            return;
+        }
+
+        if (displayBinder == null) {
+            txtStatus.setText(
+                    "Hubungkan Shizuku terlebih dahulu."
+            );
+            return;
+        }
+
+        txtStatus.setText("Membuat backup layar...");
+
+        new Thread(() -> {
+            String result;
+
+            try {
+                result = requestService(TRANSACTION_BACKUP);
+
+                if (result == null || result.trim().isEmpty()) {
+                    throw new Exception("Data backup kosong");
+                }
+
+                boolean saved = preferences.edit()
+                        .putString("display_backup", result)
+                        .commit();
+
+                if (!saved) {
+                    throw new Exception("Gagal menyimpan backup");
+                }
+
+                result = "Backup berhasil disimpan:\n\n" + result;
+
+            } catch (Exception e) {
+                result = "Backup gagal: " + e.getMessage();
+            }
+
+            String finalResult = result;
+            handler.post(() -> txtStatus.setText(finalResult));
+
+        }).start();
+    }
+
+    private void showBackupStatus() {
+        if (preferences.contains("display_backup")) {
+            String backup = preferences.getString(
+                    "display_backup", ""
+            );
+
+            txtStatus.setText(
+                    "BACKUP TERSIMPAN\n\n" + backup +
+                    "\n\nRestore belum diaktifkan."
+            );
+        } else {
+            txtStatus.setText("Belum ada backup layar.");
+        }
+    }
+
     @Override
     protected void onDestroy() {
-        Shizuku.removeRequestPermissionResultListener(permissionListener);
+        Shizuku.removeRequestPermissionResultListener(
+                permissionListener
+        );
 
         if (serviceBound) {
             Shizuku.unbindUserService(

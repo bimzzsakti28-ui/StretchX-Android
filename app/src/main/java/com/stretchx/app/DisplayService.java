@@ -42,7 +42,16 @@ public class DisplayService extends Binder {
             );
         }
 
-        return output.toString();
+        return output.toString().trim();
+    }
+
+    private String getDisplayBackup() throws Exception {
+        String size = runCommand("wm size");
+        String density = runCommand("wm density");
+
+        return "BACKUP KONFIGURASI LAYAR\n\n"
+                + "SIZE:\n" + size
+                + "\n\nDENSITY:\n" + density;
     }
 
     @Override
@@ -53,19 +62,17 @@ public class DisplayService extends Binder {
             int flags
     ) throws RemoteException {
 
-        if (code == 1) {
+        if (code == 1 || code == 2) {
             data.enforceInterface(DESCRIPTOR);
 
             try {
-                String size = runCommand("wm size");
-                String density = runCommand("wm density");
+                String result;
 
-                String result =
-                        "INFORMASI LAYAR\n\n" +
-                        "UKURAN LAYAR:\n" +
-                        size +
-                        "\nKEPADATAN DPI:\n" +
-                        density;
+                if (code == 1) {
+                    result = getDisplayBackup();
+                } else {
+                    result = "Perintah belum tersedia";
+                }
 
                 reply.writeNoException();
                 reply.writeString(result);
