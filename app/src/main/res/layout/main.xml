@@ -6,7 +6,7 @@
 
     <LinearLayout
         android:orientation="vertical"
-        android:padding="24dp"
+        android:padding="22dp"
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
 
@@ -19,38 +19,123 @@
             android:layout_height="wrap_content" />
 
         <TextView
+            android:text="DISPLAY CUSTOMIZATION"
+            android:textColor="#888888"
+            android:textSize="11sp"
+            android:layout_marginTop="4dp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+
+        <TextView
             android:id="@+id/txtStatus"
             android:text="Status: Belum aktif"
             android:textColor="#AAAAAA"
-            android:layout_marginTop="12dp"
-            android:layout_width="wrap_content"
+            android:layout_marginTop="18dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content" />
 
         <Button
             android:id="@+id/btnShizuku"
             android:text="CONNECT SHIZUKU"
-            android:layout_marginTop="20dp"
+            android:layout_marginTop="18dp"
             android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:text="STRETCH PRESET"
+            android:textColor="#FFFFFF"
+            android:textStyle="bold"
+            android:textSize="16sp"
+            android:layout_marginTop="30dp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:text="Pilih rasio tampilan yang ingin diuji"
+            android:textColor="#999999"
+            android:layout_marginTop="5dp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+
+        <RadioGroup
+            android:id="@+id/radioRatio"
+            android:orientation="vertical"
+            android:layout_marginTop="12dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <RadioButton
+                android:id="@+id/ratio_16_9"
+                android:text="16:9 - Normal"
+                android:textColor="#FFFFFF"
+                android:checked="true"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <RadioButton
+                android:id="@+id/ratio_16_10"
+                android:text="16:10 - Sedikit gepeng"
+                android:textColor="#FFFFFF"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <RadioButton
+                android:id="@+id/ratio_3_2"
+                android:text="3:2 - Gepeng sedang"
+                android:textColor="#FFFFFF"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <RadioButton
+                android:id="@+id/ratio_4_3"
+                android:text="4:3 - Lebih gepeng"
+                android:textColor="#FFFFFF"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <RadioButton
+                android:id="@+id/ratio_5_4"
+                android:text="5:4 - Sangat gepeng"
+                android:textColor="#FFFFFF"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+        </RadioGroup>
+
+        <Button
+            android:id="@+id/btnApplyStretch"
+            android:text="APPLY STRETCH"
+            android:layout_marginTop="14dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
+        <TextView
+            android:text="BACKUP &amp; RESTORE"
+            android:textColor="#FFFFFF"
+            android:textStyle="bold"
+            android:textSize="16sp"
+            android:layout_marginTop="30dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content" />
 
         <Button
             android:id="@+id/btnAuto"
-            android:text="AUTO STRETCH"
-            android:layout_marginTop="32dp"
+            android:text="SIMPAN BACKUP"
+            android:layout_marginTop="12dp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
 
         <Button
             android:id="@+id/btnAlways"
-            android:text="ALWAYS STRETCH"
-            android:layout_marginTop="12dp"
+            android:text="LIHAT BACKUP"
+            android:layout_marginTop="8dp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
 
         <Button
             android:id="@+id/btnRestore"
             android:text="RESTORE NORMAL"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="8dp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content" />
 

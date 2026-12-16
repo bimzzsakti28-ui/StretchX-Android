@@ -13,6 +13,7 @@ import android.content.pm.PackageManager;
 import android.content.SharedPreferences;
 import android.widget.Button;
 import android.widget.TextView;
+import android.widget.RadioGroup;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -26,6 +27,7 @@ public class MainActivity extends Activity {
     private boolean serviceBound = false;
 
     private static final int REQUEST_CODE = 1001;
+
     private static final String DESCRIPTOR =
             "com.stretchx.app.IDisplayService";
 
@@ -37,6 +39,7 @@ public class MainActivity extends Activity {
             new Handler(Looper.getMainLooper());
 
     private SharedPreferences preferences;
+    private RadioGroup radioRatio;
 
     private final Shizuku.OnRequestPermissionResultListener permissionListener =
             (requestCode, grantResult) -> {
@@ -77,11 +80,13 @@ public class MainActivity extends Activity {
         );
 
         txtStatus = findViewById(R.id.txtStatus);
+        radioRatio = findViewById(R.id.radioRatio);
 
         Button btnShizuku = findViewById(R.id.btnShizuku);
         Button btnAuto = findViewById(R.id.btnAuto);
         Button btnAlways = findViewById(R.id.btnAlways);
         Button btnRestore = findViewById(R.id.btnRestore);
+        Button btnApplyStretch = findViewById(R.id.btnApplyStretch);
 
         Shizuku.addRequestPermissionResultListener(permissionListener);
 
@@ -104,6 +109,35 @@ public class MainActivity extends Activity {
         btnAlways.setOnClickListener(v -> showBackupStatus());
 
         btnRestore.setOnClickListener(v -> confirmRestore());
+
+        btnApplyStretch.setOnClickListener(v -> showSelectedPreset());
+    }
+
+    private void showSelectedPreset() {
+        int selectedId = radioRatio.getCheckedRadioButtonId();
+
+        String preset;
+
+        if (selectedId == R.id.ratio_16_9) {
+            preset = "16:9 - Normal";
+        } else if (selectedId == R.id.ratio_16_10) {
+            preset = "16:10 - Sedikit gepeng";
+        } else if (selectedId == R.id.ratio_3_2) {
+            preset = "3:2 - Gepeng sedang";
+        } else if (selectedId == R.id.ratio_4_3) {
+            preset = "4:3 - Lebih gepeng";
+        } else if (selectedId == R.id.ratio_5_4) {
+            preset = "5:4 - Sangat gepeng";
+        } else {
+            txtStatus.setText("Pilih preset terlebih dahulu.");
+            return;
+        }
+
+        txtStatus.setText(
+                "PRESET DIPILIH\n\n"
+                + preset
+                + "\n\nBelum diterapkan ke layar."
+        );
     }
 
     private void connectDisplayService() {
