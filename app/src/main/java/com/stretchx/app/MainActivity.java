@@ -1,13 +1,18 @@
+
 package com.stretchx.app;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.content.pm.PackageManager;
-import android.view.View;
 import android.widget.Button;
 import android.widget.TextView;
 
 import rikka.shizuku.Shizuku;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 
 public class MainActivity extends Activity {
 
@@ -18,17 +23,15 @@ public class MainActivity extends Activity {
     private Button btnRestore;
 
     private static final int REQUEST_CODE = 1001;
+    private final Handler handler = new Handler(Looper.getMainLooper());
 
     private final Shizuku.OnRequestPermissionResultListener permissionListener =
-        new Shizuku.OnRequestPermissionResultListener() {
-            @Override
-            public void onRequestPermissionResult(int requestCode, int grantResult) {
-                if (requestCode == REQUEST_CODE) {
-                    if (grantResult == PackageManager.PERMISSION_GRANTED) {
-                        txtStatus.setText("Shizuku: Izin diberikan");
-                    } else {
-                        txtStatus.setText("Shizuku: Izin ditolak");
-                    }
+        (requestCode, grantResult) -> {
+            if (requestCode == REQUEST_CODE) {
+                if (grantResult == PackageManager.PERMISSION_GRANTED) {
+                    checkDisplayInfo();
+                } else {
+                    txtStatus.setText("Shizuku: Izin ditolak");
                 }
             }
         };
@@ -54,7 +57,7 @@ public class MainActivity extends Activity {
 
             if (Shizuku.checkSelfPermission()
                     == PackageManager.PERMISSION_GRANTED) {
-                txtStatus.setText("Shizuku: Izin sudah diberikan");
+                checkDisplayInfo();
             } else {
                 Shizuku.requestPermission(REQUEST_CODE);
             }
@@ -69,8 +72,52 @@ public class MainActivity extends Activity {
         );
 
         btnRestore.setOnClickListener(v ->
-            txtStatus.setText("Status: Tampilan normal")
+            txtStatus.setText("Status: Belum ada perubahan layar")
         );
+    }
+
+    private void checkDisplayInfo() {
+        txtStatus.setText("Memeriksa layar...");
+
+        new Thread(() -> {
+            String result;
+
+            try {
+                Process process = Shizuku.newProcess(
+                    new String[]{"sh", "-c", "wm size; wm density 2>&1"},
+                    null,
+                    null
+                );
+
+                BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(process.getInputStream())
+                );
+
+                StringBuilder output = new StringBuilder();
+                String line;
+
+                while ((line = reader.readLine()) != null) {
+                    output.append(line).append("\n");
+                }
+
+                int exitCode = process.waitFor();
+
+                result = exitCode == 0
+                    ? "Informasi layar:\n" + output
+                    : "Pemeriksaan gagal:\n" + output;
+
+                reader.close();
+                process.destroy();
+
+            } catch (Exception e) {
+                result = "Error: " + e.getMessage();
+            }
+
+            final String finalResult = result;
+
+            handler.post(() -> txtStatus.setText(finalResult));
+
+        }).start();
     }
 
     @Override
