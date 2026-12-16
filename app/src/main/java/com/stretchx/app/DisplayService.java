@@ -17,6 +17,34 @@ public class DisplayService extends Binder {
         attachInterface(null, DESCRIPTOR);
     }
 
+    private String runCommand(String command) throws Exception {
+        Process process = Runtime.getRuntime().exec(
+                new String[]{"sh", "-c", command}
+        );
+
+        BufferedReader reader = new BufferedReader(
+                new InputStreamReader(process.getInputStream())
+        );
+
+        StringBuilder output = new StringBuilder();
+        String line;
+
+        while ((line = reader.readLine()) != null) {
+            output.append(line).append("\n");
+        }
+
+        int exitCode = process.waitFor();
+        reader.close();
+
+        if (exitCode != 0) {
+            throw new RuntimeException(
+                    "Command gagal: " + command
+            );
+        }
+
+        return output.toString();
+    }
+
     @Override
     protected boolean onTransact(
             int code,
@@ -29,34 +57,18 @@ public class DisplayService extends Binder {
             data.enforceInterface(DESCRIPTOR);
 
             try {
-                Process process = Runtime.getRuntime().exec(
-                        new String[]{
-                                "sh", "-c", "wm size; wm density"
-                        }
-                );
+                String size = runCommand("wm size");
+                String density = runCommand("wm density");
 
-                BufferedReader reader = new BufferedReader(
-                        new InputStreamReader(process.getInputStream())
-                );
-
-                StringBuilder output = new StringBuilder();
-                String line;
-
-                while ((line = reader.readLine()) != null) {
-                    output.append(line).append("\n");
-                }
-
-                int exitCode = process.waitFor();
-                reader.close();
-
-                if (exitCode != 0) {
-                    throw new RuntimeException(
-                            "Perintah gagal, exit code: " + exitCode
-                    );
-                }
+                String result =
+                        "INFORMASI LAYAR\n\n" +
+                        "UKURAN LAYAR:\n" +
+                        size +
+                        "\nKEPADATAN DPI:\n" +
+                        density;
 
                 reply.writeNoException();
-                reply.writeString(output.toString());
+                reply.writeString(result);
 
             } catch (Exception e) {
                 reply.writeException(
