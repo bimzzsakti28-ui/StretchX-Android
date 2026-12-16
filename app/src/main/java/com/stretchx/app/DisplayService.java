@@ -1,3 +1,4 @@
+
 package com.stretchx.app;
 
 import android.os.Binder;
@@ -13,7 +14,7 @@ public class DisplayService extends Binder {
             "com.stretchx.app.IDisplayService";
 
     public DisplayService() {
-        attachInterface(this, DESCRIPTOR);
+        attachInterface(null, DESCRIPTOR);
     }
 
     @Override
@@ -29,7 +30,9 @@ public class DisplayService extends Binder {
 
             try {
                 Process process = Runtime.getRuntime().exec(
-                        new String[]{"sh", "-c", "wm size; wm density"}
+                        new String[]{
+                                "sh", "-c", "wm size; wm density"
+                        }
                 );
 
                 BufferedReader reader = new BufferedReader(
@@ -43,8 +46,14 @@ public class DisplayService extends Binder {
                     output.append(line).append("\n");
                 }
 
-                process.waitFor();
+                int exitCode = process.waitFor();
                 reader.close();
+
+                if (exitCode != 0) {
+                    throw new RuntimeException(
+                            "Perintah gagal, exit code: " + exitCode
+                    );
+                }
 
                 reply.writeNoException();
                 reply.writeString(output.toString());
