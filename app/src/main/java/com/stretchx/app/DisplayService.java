@@ -44,6 +44,15 @@ public class DisplayService extends Binder {
         return output.toString().trim();
     }
 
+    private String getDisplayInfo() throws Exception {
+        String size = runCommand("wm size");
+        String density = runCommand("wm density");
+
+        return "INFORMASI LAYAR PERANGKAT\n\n"
+                + "RESOLUSI:\n" + size
+                + "\n\nDENSITY:\n" + density;
+    }
+
     private String getDisplayBackup() throws Exception {
         String size = runCommand("wm size");
         String density = runCommand("wm density");
@@ -115,6 +124,10 @@ public class DisplayService extends Binder {
                             densityOverride,
                             density
                     );
+
+                } else if (code == 1) {
+                    result = getDisplayInfo();
+
                 } else {
                     result = getDisplayBackup();
                 }
