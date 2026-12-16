@@ -1,4 +1,3 @@
-
 package com.stretchx.app;
 
 import android.os.Binder;
@@ -37,9 +36,7 @@ public class DisplayService extends Binder {
         reader.close();
 
         if (exitCode != 0) {
-            throw new RuntimeException(
-                    "Command gagal: " + command
-            );
+            throw new RuntimeException("Gagal menjalankan perintah");
         }
 
         return output.toString().trim();
@@ -66,13 +63,7 @@ public class DisplayService extends Binder {
             data.enforceInterface(DESCRIPTOR);
 
             try {
-                String result;
-
-                if (code == 1) {
-                    result = getDisplayBackup();
-                } else {
-                    result = "Perintah belum tersedia";
-                }
+                String result = getDisplayBackup();
 
                 reply.writeNoException();
                 reply.writeString(result);
