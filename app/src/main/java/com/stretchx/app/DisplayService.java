@@ -1,3 +1,4 @@
+
 package com.stretchx.app;
 
 import android.os.Binder;
@@ -36,9 +37,7 @@ public class DisplayService extends Binder {
         reader.close();
 
         if (exitCode != 0) {
-            throw new RuntimeException(
-                    "Perintah gagal: " + command
-            );
+            throw new Exception("Perintah gagal: " + command);
         }
 
         return output.toString().trim();
@@ -70,29 +69,40 @@ public class DisplayService extends Binder {
             int density
     ) throws Exception {
 
+        // Validasi seluruh data sebelum menjalankan perintah.
         if (sizeOverride) {
             if (width < 200 || width > 10000
                     || height < 200 || height > 10000) {
                 throw new Exception("Ukuran backup tidak valid");
             }
-
-            runCommand("wm size " + width + "x" + height);
-        } else {
-            runCommand("wm size reset");
         }
 
         if (densityOverride) {
             if (density < 50 || density > 1000) {
                 throw new Exception("DPI backup tidak valid");
             }
+        }
 
+        // Pulihkan ukuran layar.
+        if (sizeOverride) {
+            runCommand("wm size " + width + "x" + height);
+        } else {
+            runCommand("wm size reset");
+        }
+
+        // Pulihkan density.
+        if (densityOverride) {
             runCommand("wm density " + density);
         } else {
             runCommand("wm density reset");
         }
 
-        return "RESTORE SELESAI\n\n"
-                + getDisplayBackup();
+        // Verifikasi perintah dan tampilkan kondisi aktual.
+        String actual = getDisplayBackup();
+
+        return "PERINTAH RESTORE SELESAI\n\n"
+                + "KONFIGURASI AKTUAL:\n\n"
+                + actual;
     }
 
     @Override
