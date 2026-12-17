@@ -105,39 +105,64 @@ public class MainActivity extends Activity {
         });
 
         btnAuto.setOnClickListener(v -> saveDisplayBackup());
-
         btnAlways.setOnClickListener(v -> showBackupStatus());
-
         btnRestore.setOnClickListener(v -> confirmRestore());
-
         btnApplyStretch.setOnClickListener(v -> showSelectedPreset());
     }
 
     private void showSelectedPreset() {
         int selectedId = radioRatio.getCheckedRadioButtonId();
 
+        int numerator;
+        int denominator;
         String preset;
 
         if (selectedId == R.id.ratio_16_9) {
-            preset = "16:9 - Normal";
+            numerator = 16;
+            denominator = 9;
+            preset = "16:9";
         } else if (selectedId == R.id.ratio_16_10) {
-            preset = "16:10 - Sedikit gepeng";
+            numerator = 16;
+            denominator = 10;
+            preset = "16:10";
         } else if (selectedId == R.id.ratio_3_2) {
-            preset = "3:2 - Gepeng sedang";
+            numerator = 3;
+            denominator = 2;
+            preset = "3:2";
         } else if (selectedId == R.id.ratio_4_3) {
-            preset = "4:3 - Lebih gepeng";
+            numerator = 4;
+            denominator = 3;
+            preset = "4:3";
         } else if (selectedId == R.id.ratio_5_4) {
-            preset = "5:4 - Sangat gepeng";
+            numerator = 5;
+            denominator = 4;
+            preset = "5:4";
         } else {
             txtStatus.setText("Pilih preset terlebih dahulu.");
             return;
         }
 
-        txtStatus.setText(
-                "PRESET DIPILIH\n\n"
-                + preset
-                + "\n\nBelum diterapkan ke layar."
-        );
+        try {
+            int[] resolution = StretchCalculator.calculate(
+                    720,
+                    numerator,
+                    denominator
+            );
+
+            txtStatus.setText(
+                    "HASIL KALKULASI\n\n"
+                    + "Preset: " + preset
+                    + "\nResolusi logis: "
+                    + resolution[0] + " x " + resolution[1]
+                    + "\nResolusi fisik: 1600 x 720"
+                    + "\n\nBelum diterapkan ke layar."
+            );
+
+        } catch (Exception e) {
+            txtStatus.setText(
+                    "Kalkulasi gagal: " + e.getMessage()
+            );
+        }
     }
 
     private void connectDisplayService() {
