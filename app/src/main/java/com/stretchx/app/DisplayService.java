@@ -7,6 +7,8 @@ import android.os.RemoteException;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class DisplayService extends Binder {
 
@@ -61,7 +63,28 @@ public class DisplayService extends Binder {
                 + "\n\nDENSITY:\n" + density;
     }
 
+    private boolean hasValue(
+            String source,
+            String regex,
+            String expected
+    ) {
+        Matcher matcher = Pattern.compile(regex).matcher(source);
+
+        return matcher.find()
+                && matcher.group(1).equals(expected);
+    }
+
+    private boolean hasNoOverride(
+            String source,
+            String regex
+    ) {
+        return !Pattern.compile(regex).matcher(source).find();
+    }
+
     private String restoreDisplay(
+            int physicalWidth,
+            int physicalHeight,
+            int physicalDensity,
             boolean sizeOverride,
             int width,
             int height,
@@ -69,7 +92,12 @@ public class DisplayService extends Binder {
             int density
     ) throws Exception {
 
-        // Validasi seluruh data sebelum menjalankan perintah.
+        if (physicalWidth < 200 || physicalWidth > 10000
+                || physicalHeight < 200 || physicalHeight > 10000
+                || physicalDensity < 50 || physicalDensity > 1000) {
+            throw new Exception("Data fisik backup tidak valid");
+        }
+
         if (sizeOverride) {
             if (width < 200 || width > 10000
                     || height < 200 || height > 10000) {
@@ -83,26 +111,64 @@ public class DisplayService extends Binder {
             }
         }
 
-        // Pulihkan ukuran layar.
         if (sizeOverride) {
             runCommand("wm size " + width + "x" + height);
         } else {
             runCommand("wm size reset");
         }
 
-        // Pulihkan density.
         if (densityOverride) {
             runCommand("wm density " + density);
         } else {
             runCommand("wm density reset");
         }
 
-        // Verifikasi perintah dan tampilkan kondisi aktual.
         String actual = getDisplayBackup();
 
-        return "PERINTAH RESTORE SELESAI\n\n"
-                + "KONFIGURASI AKTUAL:\n\n"
-                + actual;
+        boolean physicalSizeOK = hasValue(
+                actual,
+                "Physical size:\\s*(\\d+x\\d+)",
+                physicalWidth + "x" + physicalHeight
+        );
+
+        boolean physicalDensityOK = hasValue(
+                actual,
+                "Physical density:\\s*(\\d+)",
+                String.valueOf(physicalDensity)
+        );
+
+        boolean sizeOK = sizeOverride
+                ? hasValue(
+                        actual,
+                        "Override size:\\s*(\\d+x\\d+)",
+                        width + "x" + height
+                )
+                : hasNoOverride(
+                        actual,
+                        "Override size:"
+                );
+
+        boolean densityOK = densityOverride
+                ? hasValue(
+                        actual,
+                        "Override density:\\s*(\\d+)",
+                        String.valueOf(density)
+                )
+                : hasNoOverride(
+                        actual,
+                        "Override density:"
+                );
+
+        if (!physicalSizeOK || !physicalDensityOK
+                || !sizeOK || !densityOK) {
+            return "VERIFIKASI RESTORE GAGAL\n\n"
+                    + "Konfigurasi aktual tidak cocok dengan backup."
+                    + "\n\nKONFIGURASI AKTUAL:\n" + actual;
+        }
+
+        return "RESTORE TERVERIFIKASI\n\n"
+                + "Semua konfigurasi cocok dengan backup."
+                + "\n\nKONFIGURASI AKTUAL:\n" + actual;
     }
 
     @Override
@@ -120,6 +186,10 @@ public class DisplayService extends Binder {
                 String result;
 
                 if (code == 3) {
+                    int physicalWidth = data.readInt();
+                    int physicalHeight = data.readInt();
+                    int physicalDensity = data.readInt();
+
                     boolean sizeOverride = data.readInt() != 0;
                     int width = data.readInt();
                     int height = data.readInt();
@@ -128,6 +198,9 @@ public class DisplayService extends Binder {
                     int density = data.readInt();
 
                     result = restoreDisplay(
+                            physicalWidth,
+                            physicalHeight,
+                            physicalDensity,
                             sizeOverride,
                             width,
                             height,

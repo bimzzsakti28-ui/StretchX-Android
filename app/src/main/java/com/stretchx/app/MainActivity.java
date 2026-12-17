@@ -1,3 +1,4 @@
+
 package com.stretchx.app;
 
 import android.app.Activity;
@@ -144,9 +145,7 @@ public class MainActivity extends Activity {
 
         try {
             int[] resolution = StretchCalculator.calculate(
-                    720,
-                    numerator,
-                    denominator
+                    720, numerator, denominator
             );
 
             txtStatus.setText(
@@ -198,7 +197,9 @@ public class MainActivity extends Activity {
         }
     }
 
-    private String requestService(int transaction) throws Exception {
+    private String requestService(int transaction)
+            throws Exception {
+
         IBinder binder = displayBinder;
 
         if (binder == null || !binder.isBinderAlive()) {
@@ -229,6 +230,9 @@ public class MainActivity extends Activity {
     }
 
     private String requestRestore(
+            int physicalWidth,
+            int physicalHeight,
+            int physicalDensity,
             boolean sizeOverride,
             int width,
             int height,
@@ -247,6 +251,9 @@ public class MainActivity extends Activity {
 
         try {
             data.writeInterfaceToken(DESCRIPTOR);
+            data.writeInt(physicalWidth);
+            data.writeInt(physicalHeight);
+            data.writeInt(physicalDensity);
             data.writeInt(sizeOverride ? 1 : 0);
             data.writeInt(width);
             data.writeInt(height);
@@ -285,15 +292,12 @@ public class MainActivity extends Activity {
 
             String finalResult = result;
             handler.post(() -> txtStatus.setText(finalResult));
-
         }).start();
     }
 
     private void saveDisplayBackup() {
         if (preferences.contains("display_backup")) {
-            txtStatus.setText(
-                    "Backup sudah ada. Tidak ditimpa."
-            );
+            txtStatus.setText("Backup sudah ada. Tidak ditimpa.");
             return;
         }
 
@@ -361,19 +365,28 @@ public class MainActivity extends Activity {
                         + "layar berdasarkan backup tersimpan. "
                         + "Lanjutkan?"
                 )
-                .setNegativeButton("Batal", (dialog, which) -> dialog.dismiss())
-                .setPositiveButton("Restore", (dialog, which) ->
-                        executeRestore())
+                .setNegativeButton(
+                        "Batal",
+                        (dialog, which) -> dialog.dismiss()
+                )
+                .setPositiveButton(
+                        "Restore",
+                        (dialog, which) -> executeRestore()
+                )
                 .show();
     }
 
     private void executeRestore() {
         if (displayBinder == null || !displayBinder.isBinderAlive()) {
-            txtStatus.setText("Hubungkan Shizuku terlebih dahulu.");
+            txtStatus.setText(
+                    "Hubungkan Shizuku terlebih dahulu."
+            );
             return;
         }
 
-        String backup = preferences.getString("display_backup", "");
+        String backup = preferences.getString(
+                "display_backup", ""
+        );
 
         Matcher physicalSize = Pattern.compile(
                 "Physical size:\\s*(\\d+)x(\\d+)"
@@ -398,6 +411,25 @@ public class MainActivity extends Activity {
             return;
         }
 
+        int physicalWidth;
+        int physicalHeight;
+        int physicalDpi;
+
+        try {
+            physicalWidth = Integer.parseInt(
+                    physicalSize.group(1)
+            );
+            physicalHeight = Integer.parseInt(
+                    physicalSize.group(2)
+            );
+            physicalDpi = Integer.parseInt(
+                    physicalDensity.group(1)
+            );
+        } catch (Exception e) {
+            txtStatus.setText("Data fisik backup tidak valid.");
+            return;
+        }
+
         boolean hasSizeOverride = overrideSize.find();
         boolean hasDensityOverride = overrideDensity.find();
 
@@ -412,13 +444,18 @@ public class MainActivity extends Activity {
             }
 
             if (hasDensityOverride) {
-                density = Integer.parseInt(overrideDensity.group(1));
+                density = Integer.parseInt(
+                        overrideDensity.group(1)
+                );
             }
         } catch (Exception e) {
             txtStatus.setText("Data backup tidak bisa dibaca.");
             return;
         }
 
+        final int restorePhysicalWidth = physicalWidth;
+        final int restorePhysicalHeight = physicalHeight;
+        final int restorePhysicalDpi = physicalDpi;
         final int restoreWidth = width;
         final int restoreHeight = height;
         final int restoreDensity = density;
@@ -430,6 +467,9 @@ public class MainActivity extends Activity {
 
             try {
                 result = requestRestore(
+                        restorePhysicalWidth,
+                        restorePhysicalHeight,
+                        restorePhysicalDpi,
                         hasSizeOverride,
                         restoreWidth,
                         restoreHeight,
