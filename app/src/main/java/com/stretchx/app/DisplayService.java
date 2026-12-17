@@ -81,6 +81,83 @@ public class DisplayService extends Binder {
         return !Pattern.compile(regex).matcher(source).find();
     }
 
+    private String applyDisplay(
+            int physicalWidth,
+            int physicalHeight,
+            int width,
+            int height
+    ) throws Exception {
+
+        if (physicalWidth < 200 || physicalWidth > 10000
+                || physicalHeight < 200 || physicalHeight > 10000) {
+            throw new Exception("Ukuran fisik tidak valid");
+        }
+
+        if (width < 200 || width > physicalWidth
+                || height < 200 || height > physicalHeight) {
+            throw new Exception("Resolusi target tidak valid");
+        }
+
+        String before = getDisplayBackup();
+
+        boolean physicalOK = hasValue(
+                before,
+                "Physical size:\\s*(\\d+x\\d+)",
+                physicalWidth + "x" + physicalHeight
+        );
+
+        boolean noOverride = hasNoOverride(
+                before,
+                "Override size:"
+        );
+
+        if (!physicalOK) {
+            throw new Exception("Ukuran fisik berubah. APPLY dibatalkan.");
+        }
+
+        if (!noOverride) {
+            throw new Exception(
+                    "Masih ada Override size. Lakukan RESTORE dahulu."
+            );
+        }
+
+        try {
+            runCommand("wm size " + width + "x" + height);
+
+            String actual = getDisplayBackup();
+
+            boolean applied = hasValue(
+                    actual,
+                    "Override size:\\s*(\\d+x\\d+)",
+                    width + "x" + height
+            );
+
+            if (applied) {
+                return "APPLY BERHASIL\n\n"
+                        + "Resolusi target: " + width + "x" + height
+                        + "\n\nKONFIGURASI AKTUAL:\n" + actual;
+            }
+
+            runCommand("wm size reset");
+
+            return "VERIFIKASI APPLY GAGAL\n"
+                    + "Ukuran layar dicoba dikembalikan ke bawaan.\n\n"
+                    + getDisplayBackup();
+
+        } catch (Exception e) {
+            try {
+                runCommand("wm size reset");
+            } catch (Exception ignored) {
+                // Pemulihan otomatis gagal.
+            }
+
+            throw new Exception(
+                    "APPLY gagal: " + e.getMessage()
+                    + "\nPeriksa layar dan gunakan RESTORE jika perlu."
+            );
+        }
+    }
+
     private String restoreDisplay(
             int physicalWidth,
             int physicalHeight,
@@ -143,10 +220,7 @@ public class DisplayService extends Binder {
                         "Override size:\\s*(\\d+x\\d+)",
                         width + "x" + height
                 )
-                : hasNoOverride(
-                        actual,
-                        "Override size:"
-                );
+                : hasNoOverride(actual, "Override size:");
 
         boolean densityOK = densityOverride
                 ? hasValue(
@@ -154,10 +228,7 @@ public class DisplayService extends Binder {
                         "Override density:\\s*(\\d+)",
                         String.valueOf(density)
                 )
-                : hasNoOverride(
-                        actual,
-                        "Override density:"
-                );
+                : hasNoOverride(actual, "Override density:");
 
         if (!physicalSizeOK || !physicalDensityOK
                 || !sizeOK || !densityOK) {
@@ -179,13 +250,26 @@ public class DisplayService extends Binder {
             int flags
     ) throws RemoteException {
 
-        if (code >= 1 && code <= 3) {
+        if (code >= 1 && code <= 4) {
             data.enforceInterface(DESCRIPTOR);
 
             try {
                 String result;
 
-                if (code == 3) {
+                if (code == 4) {
+                    int physicalWidth = data.readInt();
+                    int physicalHeight = data.readInt();
+                    int width = data.readInt();
+                    int height = data.readInt();
+
+                    result = applyDisplay(
+                            physicalWidth,
+                            physicalHeight,
+                            width,
+                            height
+                    );
+
+                } else if (code == 3) {
                     int physicalWidth = data.readInt();
                     int physicalHeight = data.readInt();
                     int physicalDensity = data.readInt();
@@ -210,7 +294,6 @@ public class DisplayService extends Binder {
 
                 } else if (code == 1) {
                     result = getDisplayInfo();
-
                 } else {
                     result = getDisplayBackup();
                 }

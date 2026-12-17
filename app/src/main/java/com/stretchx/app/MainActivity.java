@@ -35,6 +35,7 @@ public class MainActivity extends Activity {
     private static final int TRANSACTION_INFO = 1;
     private static final int TRANSACTION_BACKUP = 2;
     private static final int TRANSACTION_RESTORE = 3;
+    private static final int TRANSACTION_APPLY = 4;
 
     private final Handler handler =
             new Handler(Looper.getMainLooper());
@@ -57,7 +58,9 @@ public class MainActivity extends Activity {
             new ServiceConnection() {
         @Override
         public void onServiceConnected(
-                ComponentName name, IBinder service) {
+                ComponentName name,
+                IBinder service
+        ) {
             displayBinder = service;
             serviceBound = true;
             checkDisplayInfo();
@@ -108,10 +111,24 @@ public class MainActivity extends Activity {
         btnAuto.setOnClickListener(v -> saveDisplayBackup());
         btnAlways.setOnClickListener(v -> showBackupStatus());
         btnRestore.setOnClickListener(v -> confirmRestore());
-        btnApplyStretch.setOnClickListener(v -> showSelectedPreset());
+        btnApplyStretch.setOnClickListener(v -> applySelectedPreset());
     }
 
-    private void showSelectedPreset() {
+    private void applySelectedPreset() {
+        if (!preferences.contains("display_backup")) {
+            txtStatus.setText(
+                    "Buat backup layar terlebih dahulu."
+            );
+            return;
+        }
+
+        if (displayBinder == null || !displayBinder.isBinderAlive()) {
+            txtStatus.setText(
+                    "Hubungkan Shizuku terlebih dahulu."
+            );
+            return;
+        }
+
         int selectedId = radioRatio.getCheckedRadioButtonId();
 
         int numerator;
@@ -143,24 +160,147 @@ public class MainActivity extends Activity {
             return;
         }
 
+        String backup = preferences.getString(
+                "display_backup", ""
+        );
+
+        Matcher physicalSize = Pattern.compile(
+                "Physical size:\\s*(\\d+)x(\\d+)"
+        ).matcher(backup);
+
+        if (!physicalSize.find()) {
+            txtStatus.setText("Data ukuran fisik backup tidak valid.");
+            return;
+        }
+
         try {
-            int[] resolution = StretchCalculator.calculate(
-                    720, numerator, denominator
+            int physicalWidth = Integer.parseInt(
+                    physicalSize.group(1)
             );
 
-            txtStatus.setText(
-                    "HASIL KALKULASI\n\n"
-                    + "Preset: " + preset
-                    + "\nResolusi logis: "
-                    + resolution[0] + " x " + resolution[1]
-                    + "\nResolusi fisik: 1600 x 720"
-                    + "\n\nBelum diterapkan ke layar."
+            int physicalHeight = Integer.parseInt(
+                    physicalSize.group(2)
             );
+
+            int landscapeHeight = Math.min(
+                    physicalWidth, physicalHeight
+            );
+
+            int[] resolution = StretchCalculator.calculate(
+                    landscapeHeight, numerator, denominator
+            );
+
+            int targetWidth = landscapeHeight;
+            int targetHeight = resolution[0];
+
+            if (targetWidth > physicalWidth
+                    || targetHeight > physicalHeight) {
+                txtStatus.setText("Resolusi target melebihi ukuran fisik.");
+                return;
+            }
+
+            new AlertDialog.Builder(this)
+                    .setTitle("Konfirmasi APPLY STRETCH")
+                    .setMessage(
+                            "Preset: " + preset
+                            + "\nResolusi target: "
+                            + targetWidth + " x " + targetHeight
+                            + "\n\nBackup awal tidak akan ditimpa."
+                            + "\n\nLanjutkan?"
+                    )
+                    .setNegativeButton(
+                            "Batal",
+                            (dialog, which) -> dialog.dismiss()
+                    )
+                    .setPositiveButton(
+                            "APPLY",
+                            (dialog, which) -> executeApply(
+                                    physicalWidth,
+                                    physicalHeight,
+                                    targetWidth,
+                                    targetHeight
+                            )
+                    )
+                    .show();
 
         } catch (Exception e) {
             txtStatus.setText(
                     "Kalkulasi gagal: " + e.getMessage()
             );
+        }
+    }
+
+    private void executeApply(
+            int physicalWidth,
+            int physicalHeight,
+            int width,
+            int height
+    ) {
+        txtStatus.setText("Menerapkan resolusi...");
+
+        new Thread(() -> {
+            String result;
+
+            try {
+                result = requestApply(
+                        physicalWidth,
+                        physicalHeight,
+                        width,
+                        height
+                );
+            } catch (Exception e) {
+                result = "APPLY gagal: " + e.getMessage();
+            }
+
+            String finalResult = result;
+
+            handler.post(() ->
+                    txtStatus.setText(finalResult)
+            );
+
+        }).start();
+    }
+
+    private String requestApply(
+            int physicalWidth,
+            int physicalHeight,
+            int width,
+            int height
+    ) throws Exception {
+
+        IBinder binder = displayBinder;
+
+        if (binder == null || !binder.isBinderAlive()) {
+            throw new Exception("Display Service belum terhubung");
+        }
+
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+
+        try {
+            data.writeInterfaceToken(DESCRIPTOR);
+            data.writeInt(physicalWidth);
+            data.writeInt(physicalHeight);
+            data.writeInt(width);
+            data.writeInt(height);
+
+            boolean sent = binder.transact(
+                    TRANSACTION_APPLY,
+                    data,
+                    reply,
+                    0
+            );
+
+            if (!sent) {
+                throw new Exception("Transaksi APPLY gagal");
+            }
+
+            reply.readException();
+            return reply.readString();
+
+        } finally {
+            data.recycle();
+            reply.recycle();
         }
     }
 
@@ -292,6 +432,7 @@ public class MainActivity extends Activity {
 
             String finalResult = result;
             handler.post(() -> txtStatus.setText(finalResult));
+
         }).start();
     }
 
@@ -419,12 +560,15 @@ public class MainActivity extends Activity {
             physicalWidth = Integer.parseInt(
                     physicalSize.group(1)
             );
+
             physicalHeight = Integer.parseInt(
                     physicalSize.group(2)
             );
+
             physicalDpi = Integer.parseInt(
                     physicalDensity.group(1)
             );
+
         } catch (Exception e) {
             txtStatus.setText("Data fisik backup tidak valid.");
             return;
@@ -448,6 +592,7 @@ public class MainActivity extends Activity {
                         overrideDensity.group(1)
                 );
             }
+
         } catch (Exception e) {
             txtStatus.setText("Data backup tidak bisa dibaca.");
             return;
@@ -476,6 +621,7 @@ public class MainActivity extends Activity {
                         hasDensityOverride,
                         restoreDensity
                 );
+
             } catch (Exception e) {
                 result = "Restore gagal: " + e.getMessage();
             }
